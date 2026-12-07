@@ -663,6 +663,10 @@ def from_florence_2(
     single mask and a single box. Polygons with fewer than three vertices are
     ignored, and an instance left without any usable polygon is skipped.
 
+    For `<REGION_TO_CATEGORY>` and `<REGION_TO_DESCRIPTION>`, each `<loc_N>` token
+    is decoded to the centre of its bin, `(N + 0.5) / 1000` of the image width or
+    height, as the Florence-2 processor decodes the boxes of the other tasks.
+
     Args:
         result: dict containing the model output
         resolution_wh: (output_width, output_height) to which we rescale the boxes.
@@ -762,6 +766,10 @@ def from_florence_2(
 
         w, h = _validate_resolution(resolution_wh)
         xyxy = np.array([match.groups()], dtype=np.float32)
+        # `<loc_N>` names one of 1000 bins per axis. The Florence-2 processor
+        # decodes a bin to its centre for the boxes of every other task, so the
+        # same tokens must land on the same pixels here.
+        xyxy += 0.5
         xyxy *= np.array([w, h, w, h]) / 1000
         result_string = result[: match.start()]
         labels = np.array([result_string])

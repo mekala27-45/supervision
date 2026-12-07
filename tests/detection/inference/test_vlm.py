@@ -527,11 +527,11 @@ def test_from_moondream(
             (np.empty((0, 4), dtype=np.float32), np.array([]), None, None),
             DoesNotRaise(),
         ),
-        (  # Region to Category: detected
+        (  # Region to Category: detected, `<loc_N>` decodes to its bin centre
             {"<REGION_TO_CATEGORY>": "some object<loc_300><loc_400><loc_500><loc_600>"},
-            (10, 10),
+            (2000, 1000),
             (
-                np.array([[3, 4, 5, 6]], dtype=np.float32),
+                np.array([[601, 400.5, 1001, 600.5]], dtype=np.float32),
                 np.array(["some object"]),
                 None,
                 None,
@@ -544,11 +544,11 @@ def test_from_moondream(
             (np.empty((0, 4), dtype=np.float32), np.array([]), None, None),
             DoesNotRaise(),
         ),
-        (  # Region to Description: detected
-            {"<REGION_TO_DESCRIPTION>": "descr<loc_300><loc_400><loc_500><loc_600>"},
-            (10, 10),
+        (  # Region to Description: detected, `<loc_N>` decodes to its bin centre
+            {"<REGION_TO_DESCRIPTION>": "descr<loc_0><loc_0><loc_999><loc_999>"},
+            (2000, 1000),
             (
-                np.array([[3, 4, 5, 6]], dtype=np.float32),
+                np.array([[1, 0.5, 1999, 999.5]], dtype=np.float32),
                 np.array(["descr"]),
                 None,
                 None,
