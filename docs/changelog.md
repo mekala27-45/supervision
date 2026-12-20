@@ -17,6 +17,8 @@ Pending changes are listed below. Released changes are grouped by topic, newest 
 
 <!-- Add one bullet per change, starting with a bold topic label: `**Detections**`, `**Masks and key points**`, `**Annotators**`, `**Video and utilities**`, `**Datasets and metrics**`. The release owner moves each entry to its topic page. See AGENTS.md. -->
 
+- **Detections**: Iterating over `sv.Detections` or `sv.KeyPoints` now yields each row's own value for `data` fields stored as Python lists, as it already did for NumPy array fields. Previously a list field gave a one-item list per row, so `detections_to_yolo_annotations(..., is_obb=True)` rejected oriented box corners kept in a list.
+
 ## Releases
 
 Each release links to its GitHub release page.

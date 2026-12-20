@@ -247,7 +247,7 @@ def test_merge_data_mixed_array_rows_do_not_alias_input() -> None:
             },
             0,
             {
-                "test_1": [1],
+                "test_1": 1,
             },
             DoesNotRaise(),
         ),  # data dict with a single list field and integer index
@@ -257,7 +257,7 @@ def test_merge_data_mixed_array_rows_do_not_alias_input() -> None:
             },
             0,
             {
-                "test_1": np.array([1]),
+                "test_1": 1,
             },
             DoesNotRaise(),
         ),  # data dict with a single np.array field and integer index
@@ -287,7 +287,7 @@ def test_merge_data_mixed_array_rows_do_not_alias_input() -> None:
             },
             -1,
             {
-                "test_1": [3],
+                "test_1": 3,
             },
             DoesNotRaise(),
         ),  # data dict with a single list field and negative integer index
@@ -297,7 +297,7 @@ def test_merge_data_mixed_array_rows_do_not_alias_input() -> None:
             },
             -1,
             {
-                "test_1": np.array([3]),
+                "test_1": 3,
             },
             DoesNotRaise(),
         ),  # data dict with a single np.array field and negative integer index
@@ -374,13 +374,13 @@ def test_merge_data_mixed_array_rows_do_not_alias_input() -> None:
         (
             {"test_1": np.array([1, 2, 3]), "test_2": ["a", "b", "c"]},
             0,
-            {"test_1": np.array([1]), "test_2": ["a"]},
+            {"test_1": 1, "test_2": "a"},
             DoesNotRaise(),
         ),  # data dict with two fields and integer index
         (
             {"test_1": np.array([1, 2, 3]), "test_2": ["a", "b", "c"]},
             -1,
-            {"test_1": np.array([3]), "test_2": ["c"]},
+            {"test_1": 3, "test_2": "c"},
             DoesNotRaise(),
         ),  # data dict with two fields and negative integer index
         (

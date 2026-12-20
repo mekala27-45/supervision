@@ -337,7 +337,9 @@ def get_data_item(
     """Retrieve a subset of the data dictionary based on the given index.
 
     Boolean lists act as masks. Integer-list selection allocates positions only
-    for the requested rows, independent of the total number of data rows.
+    for the requested rows, independent of the total number of data rows. A single
+    integer returns the element of every field, so list fields give the same row
+    value as NumPy array fields do.
 
     Args:
         data: The data dictionary of the Detections object.
@@ -369,7 +371,7 @@ def get_data_item(
                 else:
                     subset_data[key] = [value[i] for i in index]
             elif isinstance(index, int):
-                subset_data[key] = [value[index]]
+                subset_data[key] = value[index]
             else:
                 raise TypeError(f"Unsupported index type: {type(index)}")
         else:

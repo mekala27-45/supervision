@@ -525,6 +525,25 @@ def test_get_data_returns_detection_data_value() -> None:
 
 
 @pytest.mark.parametrize(
+    "class_name",
+    [
+        pytest.param(np.array(["cat", "dog"]), id="array-data"),
+        pytest.param(["cat", "dog"], id="list-data"),
+    ],
+)
+def test_iteration_yields_row_data_value(class_name: np.ndarray | list[str]) -> None:
+    """Iterating gives each row its own data value, for array and list fields."""
+    detections = Detections(
+        xyxy=np.array([[0, 0, 10, 10], [5, 5, 15, 15]], dtype=np.float32),
+        data={"class_name": class_name},
+    )
+
+    names = [data["class_name"] for *_, data in detections]
+
+    assert names == ["cat", "dog"]
+
+
+@pytest.mark.parametrize(
     ("detections", "anchor", "expected_result", "exception"),
     [
         (
