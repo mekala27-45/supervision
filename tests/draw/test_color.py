@@ -5,8 +5,29 @@ import pytest
 from matplotlib import colormaps
 from matplotlib.colors import to_hex
 
+from supervision.annotators.core import BoxAnnotator
+from supervision.annotators.utils import is_valid_hex
 from supervision.draw.color import Color, ColorPalette, unify_to_bgr
 from tests.helpers import run_python_source
+
+
+class _HexWithOverriddenStrip(str):
+    """Track a string subclass that supplies its own stripping behavior."""
+
+    def strip(self, chars: str | None = None, /) -> str:
+        """Return a different valid hex color regardless of the stored text."""
+        return "#00ff00"
+
+
+def test_annotator_uses_stored_hex_text() -> None:
+    """A strip override cannot change the drawing color or hide invalid digits."""
+    red = _HexWithOverriddenStrip(" #ff0000 ")
+    invalid = _HexWithOverriddenStrip(" bad! ")
+
+    annotator = BoxAnnotator(color=red)
+
+    assert annotator.color == Color.RED
+    assert not is_valid_hex(invalid)
 
 
 @pytest.mark.parametrize(
@@ -66,6 +87,30 @@ from tests.helpers import run_python_source
             None,
             pytest.raises(ValueError, match="Invalid characters in color"),
             id="multiple-hashes-short",
+        ),
+        pytest.param(
+            " #ff00ff ",
+            Color(r=255, g=0, b=255),
+            DoesNotRaise(),
+            id="surrounding-spaces",
+        ),
+        pytest.param(
+            "\tf0f\n",
+            Color(r=255, g=0, b=255),
+            DoesNotRaise(),
+            id="surrounding-tab-newline",
+        ),
+        pytest.param(
+            _HexWithOverriddenStrip("#ff0000"),
+            Color(r=255, g=0, b=0),
+            DoesNotRaise(),
+            id="string-subclass-parses-stored-text",
+        ),
+        pytest.param(
+            "#ff 00ff",
+            None,
+            pytest.raises(ValueError, match="Invalid characters in color"),
+            id="inner-space",
         ),
     ],
 )

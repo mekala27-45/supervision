@@ -347,6 +347,18 @@ def test_scale_boxes_does_not_overflow_integer_dtypes(
     np.testing.assert_allclose(result, expected_result)
 
 
+@pytest.mark.skipif(
+    np.lib.NumpyVersion(np.__version__) < "1.24.0",
+    reason="NumPy before 1.24 does not signal overflow in casts.",
+)
+def test_scale_boxes_keeps_caller_overflow_policy() -> None:
+    """A caller who asked NumPy to raise on overflow still sees the error."""
+    xyxy = np.array([[0, 0, 60000, 60000]], dtype=np.float16)
+
+    with np.errstate(over="raise"), pytest.raises(FloatingPointError):
+        scale_boxes(xyxy=xyxy, factor=10.0)
+
+
 @pytest.mark.parametrize(
     "xyxy",
     [
@@ -1059,6 +1071,93 @@ class TestSpreadOutBoxes:
 
         np.testing.assert_array_equal(result, xyxy)
 
+    @pytest.mark.parametrize("dtype", [np.float16, np.float32, np.float64])
+    def test_separates_boxes_with_distant_centers(self, dtype: type) -> None:
+        """Separate overlapping boxes even when the squared distance exceeds float16."""
+        boxes: npt.NDArray[np.floating] = np.array(
+            [[0, 0, 400, 100], [300, 0, 700, 100]], dtype=dtype
+        )
+
+        with np.errstate(over="raise"):
+            result = spread_out_boxes(boxes)
+
+        assert result.dtype == boxes.dtype
+        assert result[0, 2] <= result[1, 0]
+
+    @pytest.mark.parametrize(
+        ("coordinates", "expected"),
+        [
+            pytest.param(
+                [[0, 0, 15, 10], [3, 0, 18, 10]],
+                [[-7, 0, 8, 10], [10, 0, 25, 10]],
+                id="force-rounds-to-seven",
+            ),
+            pytest.param(
+                [[10.3, 10.3, 20.7, 20.7], [12.1, 12.1, 22.9, 22.9]],
+                [
+                    [3.296875, 3.296875, 13.703125, 13.703125],
+                    [19.09375, 19.09375, 29.90625, 29.90625],
+                ],
+                id="fractional-corners",
+            ),
+        ],
+    )
+    def test_unbounded_float16_keeps_rounding(
+        self, coordinates: list[list[float]], expected: list[list[float]]
+    ) -> None:
+        """Preserve float16 forces and rounded corners while boxes retain extent."""
+        boxes = np.array(coordinates, dtype=np.float16)
+
+        result = spread_out_boxes(boxes)
+
+        assert result.dtype == np.float16
+        np.testing.assert_array_equal(result, expected)
+
+    @pytest.mark.parametrize(
+        ("coordinates", "expected", "dtype"),
+        [
+            pytest.param(
+                [[3500, 0, 4208, 10], [4204, 0, 4208, 10]],
+                [[3498, 0, 4206, 10], [4206, 0, 4210, 10]],
+                np.float64,
+                id="collapsed-width",
+            ),
+            pytest.param(
+                [[0, 0, 10, 65504]] * 3,
+                [[0, -20, 10, 65484], [0, 0, 10, 65504], [0, 20, 10, 65524]],
+                np.float64,
+                id="corner-beyond-float16",
+            ),
+            pytest.param(
+                [[-65504, 0, -64992, 10], [64992, 0, 65504, 10], [64992, 0, 65504, 10]],
+                [
+                    [-65504, 0, -64992, 10],
+                    [64992, -10, 65504, 0],
+                    [64992, 10, 65504, 20],
+                ],
+                np.float16,
+                id="distant-nonoverlapping-neighbor",
+            ),
+            pytest.param(
+                [[-60000, 0, 10, 10], [0, 0, 60000, 10], [0, 0, 60000, 10]],
+                [[-60000, 0, 8, 10], [10, -2, 60000, 8], [10, 2, 60000, 12]],
+                np.float16,
+                id="overflowing-center-sum",
+            ),
+        ],
+    )
+    def test_float16_push_preserves_extent(
+        self, coordinates: list[list[int]], expected: list[list[int]], dtype: type
+    ) -> None:
+        """A push must keep finite, distinct corners even at four-pixel spacing."""
+        boxes = np.array(coordinates, dtype=np.float16)
+
+        with np.errstate(over="raise", invalid="raise"):
+            result = spread_out_boxes(boxes, max_iterations=1)
+
+        assert result.dtype == dtype
+        np.testing.assert_array_equal(result, expected)
+
     def test_float16_boxes_remain_inside_frame(self) -> None:
         """Float16 padding does not move frame-edge boxes outside the frame."""
         xyxy = np.array([[2000, 10, 2050, 30]] * 2, dtype=np.float16)
@@ -1168,3 +1267,53 @@ class TestScaleBoxesWideFloatingSpans:
 
         np.testing.assert_allclose(result[0, 0], 0.24 * limit, rtol=1e-12)
         assert result[0, 2] == np.inf
+
+    @pytest.mark.parametrize(
+        ("boxes", "factor", "error"),
+        [
+            pytest.param(
+                np.array([[8e307, 0, 1.6e308, 1]], dtype=np.float64),
+                2.0,
+                "overflow encountered in add",
+                id="direct-corner-overflow",
+            ),
+            pytest.param(
+                np.array([[0, 0, np.inf, 1]], dtype=np.float64),
+                1.0,
+                "invalid value encountered in subtract",
+                id="direct-corner-invalid",
+            ),
+        ],
+    )
+    def test_direct_corner_errors_follow_numpy_settings(
+        self, boxes: npt.NDArray[np.float64], factor: float, error: str
+    ) -> None:
+        """Direct corner errors propagate when NumPy is configured to raise."""
+        with (
+            np.errstate(over="raise", invalid="raise"),
+            pytest.raises(FloatingPointError, match=error),
+        ):
+            scale_boxes(boxes, factor)
+
+    @pytest.mark.parametrize(
+        ("dtype", "value", "factor"),
+        [
+            pytest.param(np.float16, 60000.0, 10.0, id="float16-cast-overflow"),
+            pytest.param(np.float32, 1e38, 10.0, id="float32-cast-overflow"),
+        ],
+    )
+    def test_overflow_cast_emits_no_runtime_warning(
+        self,
+        dtype: type[np.floating],
+        value: float,
+        factor: float,
+        recwarn: pytest.WarningsRecorder,
+    ) -> None:
+        """Casting promoted overflow corners back to narrow floats emits no warning."""
+        boxes: npt.NDArray[np.floating] = np.array([[0, 0, value, value]], dtype=dtype)
+
+        result = scale_boxes(boxes, factor)
+
+        assert result.dtype == dtype
+        np.testing.assert_array_equal(result, [[-np.inf, -np.inf, np.inf, np.inf]])
+        assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
